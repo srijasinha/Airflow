@@ -1,0 +1,136 @@
+ 1)What is an Operator?
+An Operator defines what work a task should perform.
+Operator	Purpose
+PythonOperator	Executes Python functions
+BashOperator	Executes shell commands
+SQLExecuteQueryOperator	Executes SQL queries
+EmptyOperator	Creates a dummy task or workflow placeholder
+BranchPythonOperator	Selects which task should execute next
+TriggerDagRunOperator	Triggers another DAG
+
+-------------------------
+What is a Sensor?
+
+A Sensor waits for a particular condition to become true before allowing the workflow to continue.
+Example:
+
+You are waiting for customers.csv to arrive in your data folder
+Meaning:
+- filepath: File to check.
+- poke_interval=30: Check every 30 seconds.
+- timeout=300: Stop waiting after 5 minutes.
+-------------------------------------------------------------
+What is a Hook?
+
+A Hook is used to establish connections with external systems such as MySQL, PostgreSQL, and cloud services.
+
+------------------------------------
+What is XCom?
+
+XCom allows one task to share a small amount of data with another task.
+
+Example:
+
+Task 1 generates a file name and Task 2 receives it.
+from airflow.sdk import task
+
+@task
+def extract():
+    return "customers.csv"
+
+@task
+def transform(file_name):
+    print(f"Processing {file_name}")
+
+transform(extract())
+--------------------------------------------
+What are Airflow Variables?
+
+Variables store dynamic configuration values that can be accessed by different DAGs or tasks.
+---------------------------
+What are Airflow Connections?
+
+Connections store information required to connect to external systems.
+
+For example:
+- Host
+- Username
+- Password
+- Port
+- Database name
+Variables	Connections
+Store configuration values	Store connection details
+File paths, environment names	Host, username, password
+Used for dynamic configuration	Used to connect to external systems
+----------------------------------------------------------
+Task dependencies define the order in which tasks execute.
+----------------------------------------------------------------
+Trigger Rules define when a task is allowed to run based on the status of its upstream tasks.
+
+Common trigger rules:
+Trigger Rule	Meaning
+all_success	All upstream tasks must succeed
+all_failed	All upstream tasks must fail
+all_done	All upstream tasks must finish
+one_success	At least one upstream task succeeds
+one_failed	At least one upstream task fails
+none_failed	No upstream task has failed
+---------------------------------------------------------------
+
+TaskGroups
+TaskGroups help organize related tasks into logical groups.
+
+Example:
+Retail Pipeline
+      |
+      v
+  Extraction
+   /      \
+Customer  Product
+      |
+      v
+  Transformation
+      |
+      v
+     Loading
+	 
+	 -------------------------
+Dynamic Task Mapping
+Dynamic Task Mapping allows Airflow to create multiple task instances at runtime based on input data.
+
+Example:
+
+You have six files:
+Dynamic mapping - 
+from airflow.sdk import task
+
+@task
+def process_file(file_name):
+    print(f"Processing {file_name}")
+
+@task
+def get_files():
+    return [
+        "customers.csv",
+        "products.csv",
+        "orders.xlsx"
+    ]
+
+process_file.expand(file_name=get_files())
+------------------------------
+
+Retries and Callbacks
+These help handle failures in production pipelines.
+
+Retries: Automatically execute a failed task again.
+from datetime import timedeltadefault_args = {    "retries": 3,    "retry_delay": timedelta(minutes=2)}
+
+
+
+Callbacks: Execute a function when a task succeeds, fails, or is retried, depending on the callback configured.
+
+Example:def failure_alert(context):
+    print("Task failed!")
+
+Jinja Templates allow you to use dynamic values inside Airflow tasks.
+

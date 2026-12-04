@@ -1,0 +1,175 @@
+Airflow - It is an Orchrestan tool used to manage, schedule,monitor and automate data pipelines.
+Orchestration tool - A tool that manages, schedules, coordinates, and controls the execution of
+ multiple tasks in a workflow.
+
+Example - it acts like a manager who decides which task should run, when it should run,
+ and what should happen next.
+ 
+ Architeture of Airflow -
+ 1)DAG - Dicrected Acyclic Graph
+ -A DAG defines the sequence of tasks and their dependencies in an Airflow workflow. 
+ A DAG is a Python file that defines your workflow.
+ Parameter	Meaning
+dag_id	Unique DAG name
+start_date	Starting point for scheduling
+schedule	Defines execution frequency
+catchup	Whether to create past scheduled runs
+tags	Categorize DAGs
+=max_active_runs	Maximum concurrent DAG runs
+ Extract → Transform → Load (example)
+ 
+ 2)Scheduler
+The scheduler is responsible for:
+- Checking DAG schedules.
+- Identifying tasks ready for execution.
+
+Example:
+
+If your DAG schedule is @daily, the scheduler determines when the next scheduled DAG run should be created.
+
+3)DAG Processor
+Purpose: Parses DAG files and identifies workflows and their tasks.
+
+4). Executor
+The executor determines how tasks are executed and distributed.
+
+Common executor types:
+Executor	Explanation
+SequentialExecutor	Executes tasks sequentially
+LocalExecutor	Executes tasks locally, potentially in parallel
+CeleryExecutor	Distributes tasks to workers using Celery
+KubernetesExecutor	Runs tasks in separate Kubernetes pods
+
+5). Worker
+Workers execute the actual tasks assigned by the executor.
+
+Example:
+- Worker executes Python scripts.
+- Worker runs SQL operations.
+- Worker executes PySpark jobs.
+
+6). Metadata Database
+Stores Airflow's operational information, such as:
+- DAG run information.
+- Task instance status.
+- Connections.
+- Variables.
+- Scheduling information.
+Common databases:
+- PostgreSQL
+- MySQL
+
+7). Web/API Server
+Provides the interface and API for interacting with Airflow.
+
+You can:
+- View DAGs.
+- Trigger DAGs.
+- Check task status.
+- Access logs.
+- Manage connections and variables.
+
+8) Triggerer
+Handles asynchronous and deferrable tasks.
+With Triggerer (Deferrable Sensor)
+- A worker starts the sensor.
+- The sensor checks for the file.
+- It defers its execution.
+- Triggerer handles the waiting asynchronously.
+- The worker becomes free to execute other tasks.
+- When the file arrives, the task resumes on a worker.
+
+For example, waiting for a file or external job without occupying a regular worker slot continuously.
+
+-------------------------
+1. What is a Task?
+A task is an individual unit of work inside a DAG.
+Each function represents a task when invoked inside a DAG.
+Ex- @task
+def extract_data():
+    print("Extracting customer data")
+
+@task
+def transform_data():
+    print("Transforming customer data")
+
+@task
+def load_data():
+    print("Loading customer data")
+	
+	
+-----------------------------
+Task dependencies determine the execution order.
+
+1. Sequential execution
+extract >> transform >> load
+
+
+
+Execution: One after another
+
+2. Parallel execution
+extract >> [customer, product, orders]
+
+
+
+Execution: Three independent tasks can run in parallel
+
+3. Multiple upstream dependencies
+[customer, product, orders] >> transform
+
+
+
+Transform starts after all three upstream tasks succeed under the default trigger rule
+
+4. Complete workflow
+extract >> [customer, product, orders] >> transform >> load
+-----------------------------------
+1) What is Scheduling?
+Scheduling defines when a DAG should execute.
+
+Common Airflow schedules:
+Schedule	Meaning
+@once	Run once
+@hourly	Every hour
+@daily	Every day
+@weekly	Every week
+@monthly	Every month
+None	No automatic schedule
+-------------------------
+1.10 What is Catchup?
+Catchup determines whether Airflow creates DAG runs for past unprocessed scheduled intervals.
+
+Example:
+
+Your DAG start date is December 1.
+
+Today is December 5.
+
+If catchup=True, Airflow can create runs for the past scheduled intervals.
+
+If catchup=False, it won't automatically create those historical runs.
+-----------------------
+1.11 What is Backfill?
+Backfill means executing a DAG for historical data intervals.
+
+Example:
+
+Your daily customer pipeline failed from November 25 to November 28.
+
+You can backfill those historical dates to process missing data.
+
+Backfill is useful for:
+- Recovering missed data.
+- Reprocessing historical records.
+- Fixing incorrect transformations.
+- Rebuilding historical tables.
+
+-------------------
+DAG	Task
+Complete workflow	Individual operation
+Contains multiple tasks	Performs one specific job
+Defines task dependencies	Executes actual work
+Controls workflow scheduling	Has its own execution status
+Identified by dag_id	Identified by task_id
+Example: Retail_ETL	Example: extract_data

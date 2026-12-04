@@ -1,0 +1,399 @@
+1. Executors in Airflow
+What is an Executor?
+
+An Executor is responsible for executing Airflow task instances. It determines the execution mechanism and where tasks run.
+
+For example, suppose your DAG contains five tasks. The Executor determines how those tasks are executed, including whether they can run in parallel and whether they run locally or on distributed workers.
+Types of Executors
+A. SequentialExecutor
+- Executes only one task at a time.
+- No parallel task execution.
+- Mainly useful for simple testing and development.
+- Not suitable for high-volume production workloads.
+Example:
+Task 1 → Task 2 → Task 3 → Task 4
+
+
+B. LocalExecutor
+- Runs tasks as separate processes on the same machine.
+- Supports parallel execution.
+- Uses the resources of the local machine.
+- Suitable for small and medium workloads.
+Example:
+             Airflow
+                |
+         LocalExecutor
+          /     |     \
+       Task 1 Task 2 Task 3
+
+
+C. CeleryExecutor
+- Distributes task execution across multiple workers.
+- Uses a message broker such as Redis or RabbitMQ.
+- Supports distributed and scalable execution.
+- Useful for production ETL pipelines.
+Example:
+             Scheduler
+                 |
+             Redis Queue
+             /    |    \
+        Worker1 Worker2 Worker3
+          |       |       |
+        Task 1  Task 2  Task 3
+
+
+D. KubernetesExecutor
+- Runs each task instance in its own Kubernetes pod.
+- Pods can be created and removed dynamically.
+- Provides workload isolation.
+- Useful for containerized, scalable workloads.
+Example:
+          Airflow Scheduler
+                  |
+          Kubernetes Cluster
+             /     |     \
+          Pod 1   Pod 2   Pod 3
+          Task 1  Task 2  Task 3
+
+
+Comparison
+Executor	Execution	Parallelism	Typical use
+Sequential	One at a time	No	Simple testing
+Local	Same machine	Yes	Small workloads
+Celery	Distributed workers	Yes	Distributed ETL
+Kubernetes	Separate pods	Yes	Containerized workloads
+
+Interview question: What is the difference between LocalExecutor and CeleryExecutor?
+
+Answer: LocalExecutor runs tasks as processes on the same machine, whereas CeleryExecutor distributes tasks across multiple worker machines using a message broker and a result backend.
+
+2. Parallel Processing
+What is Parallel Processing?
+
+Parallel processing means executing multiple independent tasks simultaneously instead of waiting for one task to finish before starting another.
+Real-time example
+Suppose you have five source files:
+- customers.csv
+- products.csv
+- orders.csv
+- payments.csv
+- inventory.json
+You want to process all five files.
+
+Sequential processing:
+Customers → Products → Orders → Payments → Inventory
+
+
+Parallel processing:
+                 Start
+                   |
+       ┌───────────┼───────────┐
+       |           |           |
+   Customers    Products    Orders
+       |           |           |
+       └───────────┼───────────┘
+                   |
+            Payments / Inventory
+
+
+In Airflow, independent tasks can run simultaneously if resources and concurrency settings permit.
+Python example
+from airflow.sdk import dag, taskfrom datetime import datetime@dag(    dag_id="parallel_etl",    start_date=datetime(2026, 12, 1),    schedule=None,    catchup=False)def parallel_etl():    @task    def process_customer():        print("Processing customers")    @task    def process_orders():        print("Processing orders")    @task    def process_products():        print("Processing products")    process_customer()    process_orders()    process_products()parallel_etl()
+
+
+
+Here, the three tasks have no dependencies between them, so Airflow can schedule them concurrently.
+
+Benefits:
+- Reduces execution time.
+- Improves resource utilization.
+- Supports multiple data sources.
+- Makes ETL pipelines faster.
+Interview question: How do you implement parallel processing in Airflow?
+
+Answer: By creating independent tasks without unnecessary dependencies, using an Executor that supports parallel execution, and configuring task concurrency appropriately.
+
+3. Concurrency Management
+What is concurrency?
+
+Concurrency means controlling how many tasks or DAG runs are allowed to execute at the same time.
+
+Imagine your Airflow environment has 100 tasks waiting to run, but your system can handle only 10 tasks safely.
+
+Concurrency settings help control this workload.
+Important parameters
+Parameter	Meaning
+parallelism	Maximum number of task instances Airflow can run across the environment
+max_active_tasks	Maximum active tasks allowed for one DAG
+max_active_runs	Maximum active DAG runs for one DAG
+pool	Controls access to limited resources
+Worker concurrency	Maximum tasks a worker can execute, depending on executor configuration
+
+Example:
+@dag(    dag_id="retail_pipeline",    schedule="@daily",    max_active_runs=1,    max_active_tasks=3,    catchup=False)
+
+
+
+This means:
+- Only one active DAG run at a time.
+- Up to three active tasks from this DAG at a time.
+Actual execution is also restricted by global and executor limits.
+
+Real-time scenario:
+
+Your MySQL database can handle only three simultaneous heavy loading operations.
+
+You can limit the number of loading tasks to avoid overwhelming the database.
+
+Interview question: What is the difference between max_active_runs and max_active_tasks?
+
+Answer:
+- max_active_runs controls how many DAG runs can be active simultaneously.
+- max_active_tasks controls how many task instances from that DAG can be active simultaneously.
+
+4. Pools and Queues
+These concepts help control task execution and resource usage.
+A. Pools
+A Pool is used to limit the number of tasks that can use a particular resource simultaneously.
+
+Example:
+
+Suppose your MySQL database supports only two heavy ETL operations at once.
+
+Create a pool called:
+mysql_pool
+Slots = 2
+
+
+Assign database loading tasks to this pool.
+@task(    pool="mysql_pool")def load_mysql():    print("Loading data into MySQL")
+
+
+
+If five tasks need the pool, only two can occupy its slots simultaneously. The others wait for slots to become available.
+B. Queues
+Queues are used with CeleryExecutor to route tasks to particular worker groups.
+
+Example:
+Scheduler
+    |
+    |------ high_priority queue
+    |             |
+    |         Worker 1
+    |
+    |------ spark_queue
+                  |
+               Worker 2
+
+
+A task can be assigned to a queue:
+@task(    queue="spark_queue")def run_spark_job():    print("Running Spark job")
+
+
+
+The Celery workers must be configured to consume the relevant queue.
+Difference
+Pools	Queues
+Control resource concurrency	Route tasks to workers
+Limit simultaneous tasks	Select worker queue
+Available across executors	Primarily relevant to CeleryExecutor
+
+Interview question: Why do we use Airflow Pools?
+
+Answer: To limit concurrent execution of tasks that access limited resources such as databases, APIs or external systems.
+
+5. Worker Management
+What is a Worker?
+
+A Worker is responsible for executing the tasks assigned by Airflow.
+
+For example, in CeleryExecutor, the Scheduler places tasks in a message queue, and available workers pick them up and execute them.
+How workers work
+             Airflow Scheduler
+                    |
+                    v
+                Redis Queue
+                    |
+          ┌─────────┼─────────┐
+          v         v         v
+       Worker 1  Worker 2  Worker 3
+          |         |         |
+       Customer   Orders   Products
+       ETL Job    ETL Job   ETL Job
+
+
+Important worker concepts
+- Worker capacity: How many tasks a worker can execute.
+- Worker availability: Whether a worker is running and healthy.
+- Worker concurrency: Maximum tasks running on a worker.
+- Worker logs: Logs generated during task execution.
+- Worker scaling: Increasing or decreasing the number of workers.
+Real-time scenario:
+
+Suppose you have 100 files to process and only two workers.
+
+Processing may take longer.
+
+You can increase the number of workers to distribute the workload, provided your database, CPU and memory resources can support it.
+
+Interview question: What happens if an Airflow worker goes down?
+
+Answer: Tasks running on that worker may fail or be marked for retry/recovery, depending on the executor, task state and failure detection. Airflow can schedule eligible tasks on available workers again.
+
+6. Idempotency
+Very important interview topic
+What is Idempotency?
+
+Idempotency means executing the same task multiple times should produce the same final result without creating duplicate or incorrect data.
+Real-time scenario
+Suppose your pipeline loads 1,000 customer records into MySQL.
+
+The task successfully inserts the records, but the worker crashes before Airflow receives confirmation of success.
+
+Airflow retries the task.
+
+Without idempotency:
+- First execution inserts 1,000 records.
+- Second execution inserts the same 1,000 records again.
+- Total records become 2,000.
+With idempotency:
+- First execution inserts 1,000 records.
+- Second execution checks existing records.
+- Existing records are updated or ignored.
+- Total records remain 1,000.
+SQL example
+First, create a unique key:
+CREATE TABLE customer_dim (
+    customer_id INT PRIMARY KEY,
+    name VARCHAR(100),
+    city VARCHAR(100)
+);
+
+
+Use an UPSERT:
+INSERT INTO customer_dim
+(customer_id, name, city)
+VALUES
+(101, 'Rahul', 'Hyderabad')
+ON DUPLICATE KEY UPDATE
+    name = VALUES(name),
+    city = VALUES(city);
+
+
+Common idempotency techniques
+1. Primary key and unique constraints.
+2. UPSERT operations.
+3. Deduplication.
+4. Delete and reload a specific partition.
+5. Batch ID tracking.
+6. Transaction management.
+Interview question: How do you make an Airflow ETL pipeline idempotent?
+
+Answer: I use unique keys, deduplication, UPSERT operations and batch-level tracking so that retries do not create duplicate records or incorrect results.
+
+7. Incremental Loading
+What is Incremental Loading?
+
+Incremental loading means processing only new or modified records instead of processing the entire dataset every time.
+Real-time scenario
+Suppose your customer table contains 10,000 records.
+
+On the next day:
+- 150 new customers are added.
+- 50 existing customers are updated.
+Instead of processing all 10,000 records, you process only 200 changed records.
+Full vs incremental loading
+Full Load	Incremental Load
+Loads complete data	Loads only changed data
+Processes all records	Processes new/updated records
+More processing time	Less processing time
+Higher resource usage	Lower resource usage
+Useful for initial loads	Useful for daily ETL
+
+SQL example
+Assume your source table has an updated_date column.
+SELECT *
+FROM customers
+WHERE updated_date > '2026-12-03';
+
+
+This selects records updated after the given timestamp.
+Airflow implementation concept
+Start
+  |
+Read last successful watermark
+  |
+Extract new/updated records
+  |
+Validate records
+  |
+Transform data
+  |
+Load into MySQL
+  |
+Save new watermark
+
+
+Important: Save the watermark only after the data load has succeeded. In production, use a carefully managed transaction or batch-control process to avoid losing records.
+
+Interview question: Why is incremental loading preferred in production?
+
+Answer: It reduces processing time, database load and resource consumption by processing only new or changed records.
+
+8. Full Load vs Incremental Load
+These are two different strategies for loading data into a destination.
+A. Full Load
+Full load means extracting and loading the entire dataset every time.
+
+Example:
+
+Source customer table:
+ID	Name
+1	Rahul
+2	Priya
+3	Amit
+
+Every execution loads all three records.
+Source Table
+     |
+     v
+Extract All Records
+     |
+     v
+Target Table
+
+
+When to use:
+- Initial data migration.
+- Small datasets.
+- Complete refresh requirements.
+- Rebuilding a target table.
+B. Incremental Load
+Incremental load processes only new and updated records.
+
+Example:
+
+Yesterday's data:
+ID	Name
+1	Rahul
+2	Priya
+
+Today's source:
+ID	Name
+1	Rahul
+2	Priya
+3	Amit
+
+Only customer ID 3 needs to be inserted.
+
+If ID 1 was updated, it would also need to be processed.
+
+When to use:
+- Large datasets.
+- Daily ETL pipelines.
+- Frequently changing source systems.
+- Production data warehouses.
+Interview question
+What is the difference between Full Load and Incremental Load?
+
+Full load processes the complete dataset, whereas incremental load processes only records that are newly inserted or modified since the previous successful load.
